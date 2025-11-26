@@ -5,16 +5,25 @@ pipeline {
         stage('Build') {
             steps {
                 echo 'Creating virtual environment and installing dependencies...'
-                sh 'python3 -m venv venv || true'
-                sh './venv/bin/pip install -r requirements.txt || true'
+                // Create venv (idempotent) and install into that venv explicitly
+                sh '''
+                python3 -m venv venv
+                ./venv/bin/pip install --upgrade pip
+                ./venv/bin/pip install -r requirements.txt
+                '''
             }
         }
+
         stage('Test') {
             steps {
-                echo 'Running tests...'
-                sh 'python3 -m unittest discover -s .'
+                echo 'Running tests inside virtualenv...'
+                // Use venv's python so installed packages are visible
+                sh '''
+                ./venv/bin/python -m unittest discover -s .
+                '''
             }
         }
+
         stage('Deploy') {
             steps {
                 echo 'Deploying application...'
@@ -24,19 +33,23 @@ pipeline {
                 '''
             }
         }
+
         stage('Run Application') {
             steps {
-                echo 'Running application...'
+                echo 'Running application (in background using venv python)...'
                 sh '''
-                nohup python3 ${WORKSPACE}/python-app-deploy/app.py > ${WORKSPACE}/python-app-deploy/app.log 2>&1 &
+                nohup ./venv/bin/python ${WORKSPACE}/python-app-deploy/app.py > ${WORKSPACE}/python-app-deploy/app.log 2>&1 &
                 echo $! > ${WORKSPACE}/python-app-deploy/app.pid
                 '''
             }
         }
+
         stage('Test Application') {
             steps {
-                echo 'Testing application...'
-                sh 'python3 ${WORKSPACE}/test_app.py'
+                echo 'Testing application (using venv python)...'
+                sh '''
+                ./venv/bin/python ${WORKSPACE}/test_app.py
+                '''
             }
         }
     }
